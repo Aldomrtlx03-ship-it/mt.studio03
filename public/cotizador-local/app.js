@@ -168,7 +168,7 @@
       </div></header>`;
     }
     return `<header class="topbar"><div class="topbar-row">
-      <div class="brand-mark">C</div><div class="brand-copy"><p class="eyebrow">Cotizador · solo en este dispositivo</p><h1>${esc(currentTitle())}</h1></div>
+      <img class="brand-mark" src="./icons/icon-192.png" alt=""><div class="brand-copy"><p class="eyebrow">Cotizador · solo en este dispositivo</p><h1>${esc(currentTitle())}</h1></div>
       <button class="icon-button" data-action="go" data-page="more" aria-label="Más opciones">☰</button>
     </div></header>`;
   }

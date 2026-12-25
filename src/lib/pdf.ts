@@ -8,6 +8,7 @@ import {
 } from "pdf-lib";
 import type { Quote, QuoteItem, Settings } from "@/db/schema";
 import type { SavedDesign } from "@/lib/data";
+import { logoHorizontal } from "@/lib/logo-data";
 import { SHEET_H, SHEET_W, renderSheetPng, sheetNeedsDetail } from "@/lib/sheet";
 import {
   STATUS_META,
@@ -128,7 +129,8 @@ export async function buildQuotePdf(
   // ---------- Página 2 en adelante: detalle ----------
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const logo = await tryLoadLogo(doc, s.logoUrl);
+  const logo =
+    (await tryLoadLogo(doc, s.logoUrl)) ?? (await doc.embedPng(logoHorizontal));
 
   const money = (n: number) => clean(formatMoney(n, s.currency, s.locale));
   const title = `${folio(s.quotePrefix, quote.id)}`;

@@ -4,6 +4,7 @@ import type { Quote, QuoteItem, Settings } from "@/db/schema";
 import type { SavedDesign } from "@/lib/data";
 import { DEFAULT_NOTE, emptyDesign, type SheetTheme } from "@/lib/design";
 import * as fontData from "@/lib/fonts-data";
+import { logoHorizontal, logoIcon } from "@/lib/logo-data";
 import { folio, formatDate, formatMoney, formatNumber } from "@/lib/utils";
 
 /*
@@ -13,6 +14,7 @@ import { folio, formatDate, formatMoney, formatNumber } from "@/lib/utils";
 export const SHEET_W = 1536;
 export const SHEET_H = 1024;
 
+const BRAND_INK = "#111312";
 const LINE_LIMIT_NOTE = 260;
 
 interface Palette {
@@ -260,15 +262,9 @@ function buildSheet(
       {node}
     </div>
   );
-  const brandGradient = {
-    backgroundImage: "linear-gradient(100deg, #f25be6 0%, #a868f7 50%, #62b4fb 100%)",
-    backgroundClip: "text",
-    color: "transparent",
-  } as const;
-
   // ---------- Neón simulado (cuando no hay foto) ----------
   const neon = neonColor(d.isSign ? d.lighting : "", d.theme);
-  const nLines = neonLines(clean(d.isSign ? d.signText : "") || (d.isSign && clean(d.title)) || "MT Studio");
+  const nLines = neonLines(clean(d.isSign ? d.signText : "") || (d.isSign && clean(d.title)) || "Martel Estudio");
   // Ancho aproximado en em: las mayúsculas de Sacramento son mucho más anchas
   const ems = (l: string) =>
     [...l].reduce((sum, ch) => sum + (/[A-ZÁÉÍÓÚÑ]/.test(ch) ? 0.78 : ch === " " ? 0.25 : 0.4), 0);
@@ -330,19 +326,16 @@ function buildSheet(
       </svg>
 
       {/* Marca */}
-      {center(40, 4, 238, "MT", {
-        ...text(110, "#000", 800),
-        ...brandGradient,
-        letterSpacing: u(-5),
-        lineHeight: 1.15,
-      })}
-      {center(44, 112, 238, "STUDIO", {
-        ...text(37, "#1c1650", 300),
-        letterSpacing: u(6),
-        lineHeight: 1.1,
-      })}
-      {center(42, 156, 238, "IDEAS QUE ILUMINAN", {
-        ...text(14, "#1c1650", 600),
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={logoHorizontal}
+        alt=""
+        width={u(258)}
+        height={u(94)}
+        style={{ position: "absolute", left: u(38), top: u(36) }}
+      />
+      {center(42, 146, 250, "IDEAS QUE ILUMINAN", {
+        ...text(14, BRAND_INK, 600),
         letterSpacing: u(4),
       })}
       {line(318, 30, 1.5, 140, c.strong)}
@@ -497,15 +490,20 @@ function buildSheet(
         </svg>
       </div>
       {line(40, 971, 548, 1.5)}
-      {center(622, 916, 292, "MT STUDIO", {
-        ...text(30, "#000", 800),
-        ...brandGradient,
-        letterSpacing: u(2),
-      })}
-      {center(622, 956, 292, "IDEAS QUE ILUMINAN", {
-        ...text(13, "#1c1650", 600),
-        letterSpacing: u(4),
-      })}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={logoIcon}
+        alt=""
+        width={u(60)}
+        height={u(60)}
+        style={{ position: "absolute", left: u(632), top: u(912) }}
+      />
+      <div style={{ ...box(706, 914, 230, 32), ...text(24, BRAND_INK, 800), letterSpacing: u(0.5) }}>
+        MARTEL ESTUDIO
+      </div>
+      <div style={{ ...box(707, 947, 230, 20), ...text(13, BRAND_INK, 600), letterSpacing: u(2.4) }}>
+        IDEAS QUE ILUMINAN
+      </div>
       <div style={{ ...box(956, 916, 538, 24), ...text(18, c.strong, 600), ...oneLine }}>
         {truncate(
           [folio(clean(s.quotePrefix), quote.id), clean(quote.clientName)].filter(Boolean).join(" · "),
