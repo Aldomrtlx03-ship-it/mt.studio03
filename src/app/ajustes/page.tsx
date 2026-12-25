@@ -1,18 +1,24 @@
-import type { Metadata } from "next";
-import { getSettings } from "@/lib/data";
+"use client";
+
+import { useEffect, useState } from "react";
+import { loadStore, type StoreData } from "@/lib/store";
 import { SettingsForm } from "@/components/SettingsForm";
 import { PageHeader } from "@/components/ui";
 
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Ajustes" };
-
-export default async function SettingsPage() {
-  const s = await getSettings();
+export default function SettingsPage() {
+  const [data, setData] = useState<StoreData | null>(null);
+  useEffect(() => {
+    setData(loadStore());
+  }, []);
+  if (!data) return <main className="pb-nav min-h-dvh bg-ios-bg" />;
   return (
     <main className="pb-nav">
       <PageHeader title="Ajustes" subtitle="Datos de tu negocio" back="/" />
       <div className="px-4 pt-4">
-        <SettingsForm settings={s} />
+        <SettingsForm
+          settings={data.settings}
+          onSaved={() => setData(loadStore())}
+        />
       </div>
     </main>
   );

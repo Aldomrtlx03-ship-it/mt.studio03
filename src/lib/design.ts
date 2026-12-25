@@ -22,6 +22,16 @@ export interface QuoteDesign {
   includes: string;
   /** true: muestra la foto completa; false: la recorta para llenar el recuadro */
   photoContain: boolean;
+  /** Foto guardada aparte (ver lib/photos.ts) */
+  photoId: string | null;
+}
+
+/** La nota de la lámina se corta aquí; completa va en el detalle del PDF. */
+export const NOTE_LIMIT = 260;
+
+/** true cuando la lámina no alcanza a mostrar todo y el PDF debe llevar el detalle. */
+export function sheetNeedsDetail(notes: string | null, itemCount: number, terms: string | null) {
+  return itemCount > 1 || Boolean(terms?.trim()) || (notes ?? "").trim().length > NOTE_LIMIT;
 }
 
 export const LIGHTING_BY_THEME: Record<SheetTheme, string> = {
@@ -55,6 +65,7 @@ export function newSignDesign(): QuoteDesign {
       "Armado y pruebas de iluminación",
     ].join("\n"),
     photoContain: false,
+    photoId: null,
   };
 }
 
@@ -84,7 +95,12 @@ export function normalizeDesign(raw: unknown): QuoteDesign {
     meters: s("meters", 40),
     includes: s("includes", 600),
     photoContain: r.photoContain === true,
+    photoId: isPhotoId(r.photoId) ? r.photoId : null,
   };
+}
+
+export function isPhotoId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f-]{36}$/.test(value);
 }
 
 const MAX_PHOTO_CHARS = 2_000_000;

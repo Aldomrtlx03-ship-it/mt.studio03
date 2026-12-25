@@ -1,43 +1,29 @@
-import type { Metadata } from "next";
-import {
-  getCategories,
-  getClients,
-  getProducts,
-  getSettings,
-} from "@/lib/data";
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { loadStore, type StoreData } from "@/lib/store";
 import { QuoteBuilder } from "@/components/QuoteBuilder";
-import { addDays, toDateInputValue } from "@/lib/utils";
 
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Nueva cotización" };
-
-export default async function NewQuotePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ cliente?: string }>;
-}) {
-  const sp = await searchParams;
-  const [products, categories, clients, s] = await Promise.all([
-    getProducts({ onlyActive: true }),
-    getCategories(),
-    getClients(),
-    getSettings(),
-  ]);
-
-  const clientId = Number(sp.cliente);
+function NewInner() {
+  const searchParams = useSearchParams();
+  const [data, setData] = useState<StoreData | null>(null);
+  useEffect(() => {
+    setData(loadStore());
+  }, []);
+  if (!data) return <main className="pb-bar min-h-dvh bg-ios-bg" />;
+  const clientId = Number(searchParams.get("cliente"));
   const preselectedClient =
     Number.isInteger(clientId) && clientId > 0
-      ? (clients.find((c) => c.id === clientId) ?? null)
+      ? (data.clients.find((c) => c.id === clientId) ?? null)
       : null;
+  return <QuoteBuilder data={data} preselectedClient={preselectedClient} />;
+}
 
+export default function NewQuotePage() {
   return (
-    <QuoteBuilder
-      products={products}
-      categories={categories}
-      clients={clients}
-      settings={s}
-      preselectedClient={preselectedClient}
-      defaultValidUntil={toDateInputValue(addDays(new Date(), s.validityDays))}
-    />
+    <Suspense fallback={<main className="pb-bar min-h-dvh bg-ios-bg" />}>
+      <NewInner />
+    </Suspense>
   );
 }

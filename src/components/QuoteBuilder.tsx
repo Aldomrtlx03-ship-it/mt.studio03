@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -20,9 +20,18 @@ import type {
   QuoteItem,
   Settings,
 } from "@/db/schema";
-import type { ProductWithCategory, SavedDesign } from "@/lib/data";
+import {
+  getProductsWithCategory,
+  loadStore,
+  saveStore,
+  saveQuote as storeSaveQuote,
+  type StoreData,
+  type ProductWithCategory,
+} from "@/lib/store";
 import { emptyDesign, newSignDesign } from "@/lib/design";
+import { getPhoto, savePhoto } from "@/lib/photos";
 import { DesignFields } from "@/components/DesignFields";
+import { addDays, toDateInputValue } from "@/lib/utils";
 import {
   Button,
   Field,
@@ -32,7 +41,6 @@ import {
   Sheet,
   Textarea,
   Toggle,
-  api,
   toast,
 } from "@/components/ui";
 import { ProductThumb } from "@/components/CatalogClient";
@@ -79,25 +87,20 @@ const emptyClient: ClientDraft = {
 };
 
 export function QuoteBuilder({
-  products,
-  categories,
-  clients,
-  settings,
+  data,
   initial,
-  initialDesign,
   preselectedClient,
-  defaultValidUntil,
 }: {
-  products: ProductWithCategory[];
-  categories: Category[];
-  clients: Client[];
-  settings: Settings;
+  data: StoreData;
   initial?: { quote: Quote; items: QuoteItem[] };
-  initialDesign?: SavedDesign | null;
   preselectedClient?: Client | null;
-  defaultValidUntil: string;
 }) {
   const router = useRouter();
+  const { settings } = data;
+  const products = getProductsWithCategory(data);
+  const categories = [...data.categories].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "es"));
+  const clients = [...data.clients].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const defaultValidUntil = toDateInputValue(addDays(new Date(), settings.validityDays));
   const money = (n: number) => formatMoney(n, settings.currency, settings.locale);
 
   // ---------- Estado principal ----------
@@ -158,9 +161,25 @@ export function QuoteBuilder({
   });
 
   const [design, setDesign] = useState(
-    () => initialDesign?.data ?? (initial ? emptyDesign() : newSignDesign()),
+    () => initial?.quote.design ?? (initial ? emptyDesign() : newSignDesign()),
   );
-  const [photo, setPhoto] = useState<string | null>(initialDesign?.photo ?? null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [photoChanged, setPhotoChanged] = useState(false);
+  const photoTouched = useRef(false);
+  const savedPhotoId = initial?.quote.design?.photoId ?? null;
+  useEffect(() => {
+    if (!savedPhotoId) return;
+    let active = true;
+    getPhoto(savedPhotoId)
+      .then((data) => {
+        // Si ya eligió otra foto mientras cargaba, se respeta la nueva.
+        if (active && !photoTouched.current) setPhoto(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [savedPhotoId]);
 
   // ---------- Estado de UI ----------
   const [clientSheet, setClientSheet] = useState(false);
@@ -340,45 +359,42 @@ export function QuoteBuilder({
     }
     setSaving(true);
     try {
-      const payload = {
-        clientId: client.id,
-        clientName: client.name.trim() || "Público general",
-        clientCompany: client.company,
-        clientPhone: client.phone,
-        clientEmail: client.email,
-        saveClient: client.id === null && saveClient && client.name.trim() !== "",
-        status: initial?.quote.status ?? "borrador",
-        discountType,
-        discountValue: toNumber(discountValue, 0),
-        applyTax,
-        taxRate,
-        notes,
-        validUntil: validUntil || null,
-        design,
-        photo,
-        items: items.map((it) => ({
-          productId: it.productId,
-          name: it.name,
-          description: it.description,
-          unit: it.unit,
-          unitPrice: it.unitPrice,
-          quantity: it.quantity,
-        })),
-      };
-      const res = initial
-        ? await api<{ id: number }>(`/api/quotes/${initial.quote.id}`, {
-            method: "PUT",
-            json: payload,
-          })
-        : await api<{ id: number }>("/api/quotes", {
-            method: "POST",
-            json: payload,
-          });
+      let photoId = savedPhotoId;
+      if (photoChanged) photoId = photo ? await savePhoto(photo) : null;
+      const store = loadStore();
+      const q = storeSaveQuote(
+        store,
+        {
+          clientId: client.id,
+          clientName: client.name.trim() || "Público general",
+          clientCompany: client.company.trim() || null,
+          clientPhone: client.phone.trim() || null,
+          clientEmail: client.email.trim() || null,
+          saveClient: client.id === null && saveClient && client.name.trim() !== "",
+          status: (initial?.quote.status as any) ?? "borrador",
+          discountType,
+          discountValue: toNumber(discountValue, 0),
+          applyTax,
+          taxRate,
+          notes: notes.trim() || null,
+          validUntil: validUntil || null,
+          design: { ...design, photoId },
+          items: items.map((it) => ({
+            productId: it.productId,
+            name: it.name,
+            description: it.description || null,
+            unit: it.unit,
+            unitPrice: it.unitPrice,
+            quantity: it.quantity,
+          })),
+        },
+        initial?.quote.id ?? null,
+      );
+      saveStore(store);
       toast(initial ? "Cotización actualizada" : "Cotización guardada");
-      router.push(`/cotizaciones/${res.id}`);
-      router.refresh();
+      router.push(`/cotizaciones/ver?id=${q.id}`);
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Error", "error");
+      toast(err instanceof Error ? err.message : "No se pudo guardar", "error");
       setSaving(false);
     }
   };
@@ -393,7 +409,7 @@ export function QuoteBuilder({
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-ios-bg/85 backdrop-blur-xl safe-top">
         <div className="flex h-[3.25rem] items-center justify-between px-3">
           <Link
-            href={initial ? `/cotizaciones/${initial.quote.id}` : "/"}
+            href={initial ? `/cotizaciones/ver?id=${initial.quote.id}` : "/"}
             className="press px-1 text-[16px] text-ios-blue"
           >
             Cancelar
@@ -446,7 +462,12 @@ export function QuoteBuilder({
           design={design}
           onChange={setDesign}
           photo={photo}
-          onPhoto={setPhoto}
+          photoUnavailable={!photoChanged && savedPhotoId !== null && photo === null}
+          onPhoto={(p) => {
+            setPhoto(p);
+            setPhotoChanged(true);
+            photoTouched.current = true;
+          }}
         />
 
         {/* Partidas */}

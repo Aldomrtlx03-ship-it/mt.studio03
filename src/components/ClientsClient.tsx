@@ -22,10 +22,17 @@ import {
   SearchBar,
   Sheet,
   Textarea,
-  api,
   toast,
 } from "@/components/ui";
 import { digitsOnly, initials } from "@/lib/utils";
+import {
+  loadStore,
+  saveStore,
+  createClient,
+  updateClient,
+  deleteClient,
+  type StoreData,
+} from "@/lib/store";
 
 type SheetState = { mode: "create" } | { mode: "edit"; client: Client } | null;
 
@@ -48,13 +55,16 @@ const emptyForm: FormState = {
 };
 
 export function ClientsClient({
-  clients,
+  data,
+  onReload,
   openNew,
 }: {
-  clients: Client[];
+  data: StoreData;
+  onReload: () => void;
   openNew: boolean;
 }) {
   const router = useRouter();
+  const clients = [...data.clients].sort((a, b) => a.name.localeCompare(b.name, "es"));
   const [search, setSearch] = useState("");
   const [sheet, setSheet] = useState<SheetState>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -97,7 +107,7 @@ export function ClientsClient({
     if (openNew) router.replace("/clientes");
   };
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!sheet) return;
     if (!form.name.trim()) {
@@ -106,18 +116,25 @@ export function ClientsClient({
     }
     setSaving(true);
     try {
+      const store = loadStore();
+      const input = {
+        name: form.name,
+        company: form.company.trim() || null,
+        phone: form.phone.trim() || null,
+        email: form.email.trim() || null,
+        address: form.address.trim() || null,
+        notes: form.notes.trim() || null,
+      };
       if (sheet.mode === "create") {
-        await api("/api/clients", { method: "POST", json: form });
+        createClient(store, input);
         toast("Cliente agregado");
       } else {
-        await api(`/api/clients/${sheet.client.id}`, {
-          method: "PUT",
-          json: form,
-        });
+        updateClient(store, sheet.client.id, input);
         toast("Cliente actualizado");
       }
+      saveStore(store);
       closeSheet();
-      router.refresh();
+      onReload();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Error", "error");
     } finally {
@@ -125,16 +142,18 @@ export function ClientsClient({
     }
   };
 
-  const remove = async () => {
+  const remove = () => {
     if (!sheet || sheet.mode !== "edit") return;
     if (!confirm(`¿Eliminar a "${sheet.client.name}"? Sus cotizaciones se conservan.`))
       return;
     setSaving(true);
     try {
-      await api(`/api/clients/${sheet.client.id}`, { method: "DELETE" });
+      const store = loadStore();
+      deleteClient(store, sheet.client.id);
+      saveStore(store);
       toast("Cliente eliminado");
       closeSheet();
-      router.refresh();
+      onReload();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Error", "error");
     } finally {
@@ -188,10 +207,7 @@ export function ClientsClient({
             {filtered.map((c) => {
               const phone = digitsOnly(c.phone);
               return (
-                <li
-                  key={c.id}
-                  className="overflow-hidden rounded-2xl bg-white shadow-sm"
-                >
+                <li key={c.id} className="overflow-hidden rounded-2xl bg-white shadow-sm">
                   <div className="flex items-center gap-3 px-3.5 pt-3 pb-2">
                     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-sm font-bold text-emerald-700">
                       {initials(c.name)}
@@ -201,9 +217,8 @@ export function ClientsClient({
                         {c.name}
                       </p>
                       <p className="truncate text-xs text-slate-500">
-                        {[c.company, c.phone, c.email]
-                          .filter(Boolean)
-                          .join(" · ") || "Sin datos de contacto"}
+                        {[c.company, c.phone, c.email].filter(Boolean).join(" · ") ||
+                          "Sin datos de contacto"}
                       </p>
                     </div>
                     <button
@@ -253,13 +268,7 @@ export function ClientsClient({
         footer={
           <div className="flex gap-2">
             {sheet?.mode === "edit" ? (
-              <Button
-                type="button"
-                variant="danger"
-                onClick={remove}
-                disabled={saving}
-                aria-label="Eliminar"
-              >
+              <Button type="button" variant="danger" onClick={remove} disabled={saving} aria-label="Eliminar">
                 <Trash2 className="h-4 w-4" />
               </Button>
             ) : null}

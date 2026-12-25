@@ -16,10 +16,10 @@ const tabs = [
 export function BottomNav() {
   const pathname = usePathname();
 
-  // El constructor de cotizaciones tiene su propia barra inferior
+  // El constructor/edición de cotizaciones tiene su propia barra inferior
   if (
     pathname === "/cotizaciones/nueva" ||
-    /^\/cotizaciones\/\d+\/editar/.test(pathname)
+    pathname === "/cotizaciones/editar"
   ) {
     return null;
   }

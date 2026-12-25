@@ -1,29 +1,30 @@
-import type { Metadata } from "next";
-import { getCategories, getProducts, getSettings } from "@/lib/data";
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { loadStore, type StoreData } from "@/lib/store";
 import { CatalogClient } from "@/components/CatalogClient";
 
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Catálogo" };
-
-export default async function CatalogPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ nuevo?: string }>;
-}) {
-  const sp = await searchParams;
-  const [products, categories, s] = await Promise.all([
-    getProducts(),
-    getCategories(),
-    getSettings(),
-  ]);
-
+function CatalogInner() {
+  const searchParams = useSearchParams();
+  const [data, setData] = useState<StoreData | null>(null);
+  useEffect(() => {
+    setData(loadStore());
+  }, []);
+  if (!data) return <main className="pb-nav min-h-dvh bg-ios-bg" />;
   return (
     <CatalogClient
-      products={products}
-      categories={categories}
-      currency={s.currency}
-      locale={s.locale}
-      openNew={sp.nuevo === "1"}
+      data={data}
+      onReload={() => setData(loadStore())}
+      openNew={searchParams.get("nuevo") === "1"}
     />
+  );
+}
+
+export default function CatalogPage() {
+  return (
+    <Suspense fallback={<main className="pb-nav min-h-dvh bg-ios-bg" />}>
+      <CatalogInner />
+    </Suspense>
   );
 }

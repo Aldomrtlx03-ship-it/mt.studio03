@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { FileText, Plus } from "lucide-react";
-import type { Quote } from "@/db/schema";
 import { EmptyState, PageHeader, SearchBar } from "@/components/ui";
 import { QuoteListItem } from "@/components/QuoteListItem";
 import {
@@ -14,18 +13,14 @@ import {
   formatMoney,
   type QuoteStatus,
 } from "@/lib/utils";
+import type { StoreData } from "@/lib/store";
 
-export function QuotesClient({
-  quotes,
-  prefix,
-  currency,
-  locale,
-}: {
-  quotes: Quote[];
-  prefix: string;
-  currency: string;
-  locale: string;
-}) {
+export function QuotesClient({ data }: { data: StoreData }) {
+  const { settings: s } = data;
+  const quotes = [...data.quotes].sort(
+    (a, b) =>
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || b.id - a.id,
+  );
   const [status, setStatus] = useState<QuoteStatus | "all">("all");
   const [search, setSearch] = useState("");
 
@@ -37,15 +32,15 @@ export function QuotesClient({
       return (
         q.clientName.toLowerCase().includes(term) ||
         (q.clientCompany ?? "").toLowerCase().includes(term) ||
-        folio(prefix, q.id).toLowerCase().includes(term) ||
+        folio(s.quotePrefix, q.id).toLowerCase().includes(term) ||
         String(q.id) === term
       );
     });
-  }, [quotes, status, search, prefix]);
+  }, [quotes, status, search, s.quotePrefix]);
 
   const totalFiltered = filtered.reduce((acc, q) => acc + q.total, 0);
   const counts = QUOTE_STATUSES.reduce(
-    (acc, st) => ({ ...acc, [st]: quotes.filter((q) => q.status === st).length }),
+    (acc, st) => ({ ...acc, [st]: data.quotes.filter((q) => q.status === st).length }),
     {} as Record<QuoteStatus, number>,
   );
 
@@ -53,7 +48,7 @@ export function QuotesClient({
     <main className="pb-nav">
       <PageHeader
         title="Cotizaciones"
-        subtitle={`${filtered.length} · ${formatMoney(totalFiltered, currency, locale)}`}
+        subtitle={`${filtered.length} · ${formatMoney(totalFiltered, s.currency, s.locale)}`}
         right={
           <Link
             href="/cotizaciones/nueva"
@@ -83,7 +78,7 @@ export function QuotesClient({
                 : "bg-white text-slate-600 shadow-sm",
             )}
           >
-            Todas ({quotes.length})
+            Todas ({data.quotes.length})
           </button>
           {QUOTE_STATUSES.map((st) => (
             <button
@@ -105,16 +100,14 @@ export function QuotesClient({
         {filtered.length === 0 ? (
           <EmptyState
             icon={<FileText className="h-7 w-7" />}
-            title={
-              quotes.length === 0 ? "Sin cotizaciones" : "Nada por aquí"
-            }
+            title={data.quotes.length === 0 ? "Sin cotizaciones" : "Nada por aquí"}
             description={
-              quotes.length === 0
+              data.quotes.length === 0
                 ? "Toca el botón + para crear tu primera cotización."
                 : "No hay cotizaciones con ese filtro."
             }
             action={
-              quotes.length === 0 ? (
+              data.quotes.length === 0 ? (
                 <Link
                   href="/cotizaciones/nueva"
                   className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-ios-blue px-4 text-sm font-semibold text-white"
@@ -130,9 +123,9 @@ export function QuotesClient({
               <QuoteListItem
                 key={q.id}
                 quote={q}
-                prefix={prefix}
-                currency={currency}
-                locale={locale}
+                prefix={s.quotePrefix}
+                currency={s.currency}
+                locale={s.locale}
               />
             ))}
           </div>

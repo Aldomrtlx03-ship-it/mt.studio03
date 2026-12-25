@@ -1,19 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
 import type { Settings } from "@/db/schema";
-import {
-  Button,
-  Field,
-  Input,
-  Select,
-  Textarea,
-  Toggle,
-  api,
-  toast,
-} from "@/components/ui";
+import { loadStore, saveStore, updateSettings } from "@/lib/store";
+import { SyncStatusBadge } from "@/components/SyncStatusBadge";
+import { Button, Field, Input, Select, Textarea, Toggle, toast } from "@/components/ui";
 
 const CURRENCIES = [
   { code: "MXN", label: "MXN · Peso mexicano", locale: "es-MX" },
@@ -28,8 +19,13 @@ const CURRENCIES = [
   { code: "UYU", label: "UYU · Peso uruguayo", locale: "es-UY" },
 ];
 
-export function SettingsForm({ settings }: { settings: Settings }) {
-  const router = useRouter();
+export function SettingsForm({
+  settings,
+  onSaved,
+}: {
+  settings: Settings;
+  onSaved?: () => void;
+}) {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
     businessName: settings.businessName,
@@ -52,22 +48,37 @@ export function SettingsForm({ settings }: { settings: Settings }) {
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (!form.businessName.trim()) {
+      toast("Escribe el nombre de tu negocio.", "error");
+      return;
+    }
     setSaving(true);
     try {
-      await api("/api/settings", {
-        method: "PUT",
-        json: {
-          ...form,
-          taxRate: Number(form.taxRate || 0),
-          validityDays: Number(form.validityDays || 15),
-        },
+      const data = loadStore();
+      updateSettings(data, {
+        businessName: form.businessName.trim(),
+        ownerName: form.ownerName.trim() || null,
+        phone: form.phone.trim() || null,
+        email: form.email.trim() || null,
+        address: form.address.trim() || null,
+        website: form.website.trim() || null,
+        logoUrl: form.logoUrl.trim() || null,
+        currency: form.currency,
+        locale: form.locale,
+        taxRate: Math.min(Math.max(Number(form.taxRate || 0), 0), 100),
+        taxLabel: form.taxLabel.trim() || "IVA",
+        applyTaxDefault: form.applyTaxDefault,
+        quotePrefix: (form.quotePrefix.trim() || "COT").toUpperCase(),
+        validityDays: Math.min(Math.max(Math.round(Number(form.validityDays || 15)), 1), 365),
+        terms: form.terms.trim() || null,
       });
+      saveStore(data);
       toast("Ajustes guardados");
-      router.refresh();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "Error", "error");
+      onSaved?.();
+    } catch {
+      toast("No se pudieron guardar los ajustes.", "error");
     } finally {
       setSaving(false);
     }
@@ -117,10 +128,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           />
         </Field>
         <Field label="Dirección">
-          <Input
-            value={form.address}
-            onChange={(e) => set("address", e.target.value)}
-          />
+          <Input value={form.address} onChange={(e) => set("address", e.target.value)} />
         </Field>
         <Field
           label="URL del logo"
@@ -208,10 +216,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
           label="Aplicar impuesto por defecto"
           description="Podrás cambiarlo en cada cotización"
         />
-        <Field
-          label="Términos y condiciones"
-          hint="Se imprimen al pie de cada cotización."
-        >
+        <Field label="Términos y condiciones" hint="Se imprimen al pie de cada cotización.">
           <Textarea
             value={form.terms}
             onChange={(e) => set("terms", e.target.value)}
@@ -220,35 +225,26 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         </Field>
       </Section>
 
+      <SyncStatusBadge />
+
       <Button type="submit" full size="lg" loading={saving}>
         Guardar ajustes
       </Button>
 
-      <Link
-        href="/instalar"
-        className="block pb-2 text-center text-xs font-semibold text-ios-blue"
-      >
-        ¿Cómo la instalo en mi teléfono? Ver guía →
-      </Link>
+      <p className="pb-2 text-center text-xs text-slate-400">
+        Cotizador · datos guardados en tu base de datos.
+      </p>
     </form>
   );
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
       <h2 className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-wide text-slate-500">
         {title}
       </h2>
-      <div className="space-y-3 rounded-2xl bg-white px-3.5 py-3.5 shadow-sm">
-        {children}
-      </div>
+      <div className="space-y-3 rounded-2xl bg-white px-3.5 py-3.5 shadow-sm">{children}</div>
     </section>
   );
 }
