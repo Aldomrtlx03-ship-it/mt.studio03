@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { quotes } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import { getQuoteWithItems } from "@/lib/data";
+import { getQuoteDesign, getQuoteWithItems } from "@/lib/data";
 import {
   jsonError,
   parseId,
@@ -65,6 +65,7 @@ export async function POST(_req: Request, ctx: Ctx) {
   const data = await getQuoteWithItems(id);
   if (!data) return jsonError("Cotización no encontrada.", 404);
   const { quote, items } = data;
+  const design = await getQuoteDesign(id);
   const result = await saveQuote(
     {
       clientId: quote.clientId,
@@ -80,6 +81,7 @@ export async function POST(_req: Request, ctx: Ctx) {
       taxRate: quote.taxRate,
       notes: quote.notes,
       validUntil: null,
+      design: design ?? undefined,
       items: items.map((it) => ({
         productId: it.productId,
         name: it.name,

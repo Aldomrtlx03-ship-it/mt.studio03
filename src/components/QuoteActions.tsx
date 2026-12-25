@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   Copy,
   FileDown,
+  ImageIcon,
   Link2,
   MessageCircle,
   Pencil,
@@ -28,12 +29,14 @@ import {
 
 export function QuoteActions({
   quote,
+  sheetUrl,
   prefix,
   currency,
   locale,
   businessName,
 }: {
   quote: Quote;
+  sheetUrl: string;
   prefix: string;
   currency: string;
   locale: string;
@@ -89,13 +92,16 @@ export function QuoteActions({
     }
   };
 
-  const sharePdf = async () => {
-    setBusy("pdf");
+  const shareFile = async (kind: "pdf" | "png") => {
+    setBusy(kind);
     try {
-      const res = await fetch(pdfPath);
-      if (!res.ok) throw new Error("No se pudo generar el PDF.");
+      const res = await fetch(kind === "pdf" ? pdfPath : sheetUrl);
+      if (!res.ok) throw new Error("No se pudo generar el archivo.");
       const blob = await res.blob();
-      const file = new File([blob], `${code}.pdf`, { type: "application/pdf" });
+      const filename = `${code}.${kind}`;
+      const file = new File([blob], filename, {
+        type: kind === "pdf" ? "application/pdf" : "image/png",
+      });
       const nav = navigator as Navigator & {
         canShare?: (data: ShareData) => boolean;
       };
@@ -110,7 +116,7 @@ export function QuoteActions({
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
-        a.download = `${code}.pdf`;
+        a.download = filename;
         a.target = "_blank";
         document.body.appendChild(a);
         a.click();
@@ -184,10 +190,13 @@ export function QuoteActions({
     <div className="no-print space-y-3">
       {/* Acciones principales */}
       <div className="grid grid-cols-2 gap-2">
-        <Button size="lg" onClick={sharePdf} loading={busy === "pdf"}>
-          <Share className="h-5 w-5" /> Compartir PDF
+        <Button size="lg" onClick={() => shareFile("png")} loading={busy === "png"}>
+          <ImageIcon className="h-5 w-5" /> Imagen
         </Button>
-        <Button size="lg" variant="success" onClick={whatsapp}>
+        <Button size="lg" onClick={() => shareFile("pdf")} loading={busy === "pdf"}>
+          <Share className="h-5 w-5" /> PDF
+        </Button>
+        <Button size="lg" variant="success" onClick={whatsapp} className="col-span-2">
           <MessageCircle className="h-5 w-5" /> WhatsApp
         </Button>
       </div>

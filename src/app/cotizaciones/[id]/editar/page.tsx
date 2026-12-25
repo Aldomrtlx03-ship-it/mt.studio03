@@ -4,6 +4,7 @@ import {
   getCategories,
   getClients,
   getProducts,
+  getQuoteDesign,
   getQuoteWithItems,
   getSettings,
 } from "@/lib/data";
@@ -22,8 +23,9 @@ export default async function EditQuotePage({
   const quoteId = Number(id);
   if (!Number.isInteger(quoteId) || quoteId <= 0) notFound();
 
-  const [data, products, categories, clients, s] = await Promise.all([
+  const [data, design, products, categories, clients, s] = await Promise.all([
     getQuoteWithItems(quoteId),
+    getQuoteDesign(quoteId),
     getProducts({ onlyActive: true }),
     getCategories(),
     getClients(),
@@ -38,6 +40,7 @@ export default async function EditQuotePage({
       clients={clients}
       settings={s}
       initial={data}
+      initialDesign={design}
       defaultValidUntil={toDateInputValue(addDays(new Date(), s.validityDays))}
     />
   );

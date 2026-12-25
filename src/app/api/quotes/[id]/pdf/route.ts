@@ -1,4 +1,4 @@
-import { getQuoteWithItems, getSettings } from "@/lib/data";
+import { getQuoteDesign, getQuoteWithItems, getSettings } from "@/lib/data";
 import { jsonError, parseId } from "@/lib/api";
 import { buildQuotePdf } from "@/lib/pdf";
 import { folio } from "@/lib/utils";
@@ -12,9 +12,9 @@ export async function GET(req: Request, ctx: Ctx) {
   if (!id) return jsonError("ID inválido.");
   const data = await getQuoteWithItems(id);
   if (!data) return jsonError("Cotización no encontrada.", 404);
-  const s = await getSettings();
+  const [s, design] = await Promise.all([getSettings(), getQuoteDesign(id)]);
 
-  const bytes = await buildQuotePdf(data.quote, data.items, s);
+  const bytes = await buildQuotePdf(data.quote, data.items, s, design);
   const filename = `${folio(s.quotePrefix, id)}.pdf`;
   const download = new URL(req.url).searchParams.get("download") === "1";
 
