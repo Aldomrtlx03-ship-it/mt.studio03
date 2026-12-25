@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "@/db";
-import { clients, quoteItems, quotes } from "@/db/schema";
+import { clients, quoteDesigns, quoteItems, quotes } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { ensureDesignTable, type SavedDesign } from "@/lib/data";
+import { isValidPhoto, normalizeDesign } from "@/lib/design";
 import {
   computeTotals,
   isQuoteStatus,
@@ -75,6 +77,8 @@ export interface QuotePayload {
   taxRate: number;
   notes: string | null;
   validUntil: Date | null;
+  /** undefined = no tocar el diseño guardado */
+  design?: SavedDesign;
   items: QuoteItemPayload[];
 }
 
@@ -116,6 +120,15 @@ export function parseQuotePayload(
     if (!Number.isNaN(d.getTime())) validUntil = d;
   }
 
+  let design: SavedDesign | undefined;
+  if (body.design && typeof body.design === "object") {
+    const photo = body.photo ?? null;
+    if (photo !== null && !isValidPhoto(photo)) {
+      return { ok: false, error: "La imagen del diseño no es válida o es muy pesada." };
+    }
+    design = { data: normalizeDesign(body.design), photo };
+  }
+
   return {
     ok: true,
     data: {
@@ -132,6 +145,7 @@ export function parseQuotePayload(
       taxRate: Math.max(round2(toNumber(body.taxRate, 0)), 0),
       notes: optStr(body.notes, 3000),
       validUntil,
+      design,
       items,
     },
   };
@@ -146,6 +160,8 @@ export async function saveQuote(payload: QuotePayload, quoteId: number | null) {
     payload.applyTax,
     payload.taxRate,
   );
+
+  if (payload.design) await ensureDesignTable();
 
   return db.transaction(async (tx) => {
     let clientId = payload.clientId;
@@ -214,6 +230,16 @@ export async function saveQuote(payload: QuotePayload, quoteId: number | null) {
         sortOrder: index,
       })),
     );
+
+    if (payload.design) {
+      await tx
+        .insert(quoteDesigns)
+        .values({ quoteId: id, ...payload.design })
+        .onConflictDoUpdate({
+          target: quoteDesigns.quoteId,
+          set: payload.design,
+        });
+    }
 
     return { id, ...totals };
   });

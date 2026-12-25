@@ -96,9 +96,18 @@ input[type="date"] {
 }
 
 @media print {
+  @page {
+    size: landscape;
+    margin: 8mm;
+  }
   html,
   body {
     background: white !important;
+  }
+  body > div,
+  body > div > main > div {
+    max-width: none !important;
+    padding: 0 !important;
   }
   .no-print {
     display: none !important;

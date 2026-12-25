@@ -24,14 +24,12 @@ export function QuoteDocument({
       <div className="border-b border-slate-100 px-5 pt-5 pb-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-start gap-3">
-            {s.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={s.logoUrl}
-                alt=""
-                className="h-12 w-12 shrink-0 rounded-xl object-contain"
-              />
-            ) : null}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={s.logoUrl || "/icons/icon-192.png"}
+              alt=""
+              className="h-12 w-12 shrink-0 rounded-xl object-contain"
+            />
             <div className="min-w-0">
               <p className="truncate text-lg font-bold text-slate-900">
                 {s.businessName}

@@ -20,7 +20,9 @@ import type {
   QuoteItem,
   Settings,
 } from "@/db/schema";
-import type { ProductWithCategory } from "@/lib/data";
+import type { ProductWithCategory, SavedDesign } from "@/lib/data";
+import { emptyDesign, newSignDesign } from "@/lib/design";
+import { DesignFields } from "@/components/DesignFields";
 import {
   Button,
   Field,
@@ -82,6 +84,7 @@ export function QuoteBuilder({
   clients,
   settings,
   initial,
+  initialDesign,
   preselectedClient,
   defaultValidUntil,
 }: {
@@ -90,6 +93,7 @@ export function QuoteBuilder({
   clients: Client[];
   settings: Settings;
   initial?: { quote: Quote; items: QuoteItem[] };
+  initialDesign?: SavedDesign | null;
   preselectedClient?: Client | null;
   defaultValidUntil: string;
 }) {
@@ -152,6 +156,11 @@ export function QuoteBuilder({
     }
     return initial ? "" : defaultValidUntil;
   });
+
+  const [design, setDesign] = useState(
+    () => initialDesign?.data ?? (initial ? emptyDesign() : newSignDesign()),
+  );
+  const [photo, setPhoto] = useState<string | null>(initialDesign?.photo ?? null);
 
   // ---------- Estado de UI ----------
   const [clientSheet, setClientSheet] = useState(false);
@@ -345,6 +354,8 @@ export function QuoteBuilder({
         taxRate,
         notes,
         validUntil: validUntil || null,
+        design,
+        photo,
         items: items.map((it) => ({
           productId: it.productId,
           name: it.name,
@@ -430,6 +441,13 @@ export function QuoteBuilder({
             <ChevronRight className="h-5 w-5 text-slate-300" />
           </button>
         </section>
+
+        <DesignFields
+          design={design}
+          onChange={setDesign}
+          photo={photo}
+          onPhoto={setPhoto}
+        />
 
         {/* Partidas */}
         <section>
@@ -566,7 +584,7 @@ export function QuoteBuilder({
               <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Tiempo de entrega, forma de pago, garantía…"
+                placeholder="Si lo dejas vacío se imprime la nota de precio preliminar"
               />
             </Field>
           </div>

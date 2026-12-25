@@ -25,8 +25,16 @@ export default async function HomePage() {
   return (
     <main className="pb-nav">
       <header className="safe-top px-4 pt-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-3 pt-3">
           <div className="min-w-0">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/marca/logo-horizontal.png"
+              alt="Martel Estudio"
+              width={909}
+              height={331}
+              className="mb-3 h-14 w-auto"
+            />
             <p className="text-sm text-slate-500">Hola 👋</p>
             <h1 className="truncate text-[26px] font-bold tracking-tight text-slate-900">
               {s.businessName}

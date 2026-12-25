@@ -5,9 +5,11 @@ import {
   integer,
   numeric,
   boolean,
+  jsonb,
   timestamp,
   varchar,
 } from "drizzle-orm/pg-core";
+import type { QuoteDesign } from "@/lib/design";
 
 // ---------- Ajustes del negocio (una sola fila) ----------
 export const settings = pgTable("settings", {
@@ -153,6 +155,17 @@ export const quoteItems = pgTable("quote_items", {
     .notNull()
     .default(0),
   sortOrder: integer("sort_order").notNull().default(0),
+});
+
+// ---------- Diseño de la lámina (una fila por cotización) ----------
+// Va en tabla aparte para no alterar "quotes"; la app la crea sola si falta
+// (ver ensureDesignTable en lib/data.ts).
+export const quoteDesigns = pgTable("quote_designs", {
+  quoteId: integer("quote_id")
+    .primaryKey()
+    .references(() => quotes.id, { onDelete: "cascade" }),
+  data: jsonb("data").$type<QuoteDesign>().notNull(),
+  photo: text("photo"), // data URL JPEG/PNG ya comprimida
 });
 
 // ---------- Tipos inferidos ----------

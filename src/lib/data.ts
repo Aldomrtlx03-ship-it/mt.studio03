@@ -6,6 +6,7 @@ import {
   clients,
   quotes,
   quoteItems,
+  quoteDesigns,
   type Settings,
   type Product,
   type Category,
@@ -15,6 +16,7 @@ import {
 } from "@/db/schema";
 import { and, asc, desc, eq, gte, ilike, or, sql, type SQL } from "drizzle-orm";
 import { isQuoteStatus } from "@/lib/utils";
+import { normalizeDesign, type QuoteDesign } from "@/lib/design";
 
 export type ProductWithCategory = Product & { categoryName: string | null };
 
@@ -82,6 +84,53 @@ export async function getQuotes(filters?: {
     .from(quotes)
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(desc(quotes.createdAt), desc(quotes.id));
+}
+
+let designTable: Promise<void> | null = null;
+
+/** Crea la tabla de diseños si la base aún no la tiene (no toca datos existentes). */
+export function ensureDesignTable(): Promise<void> {
+  designTable ??= (async () => {
+    const exists = async () => {
+      const res = await db.execute<{ ok: boolean }>(
+        sql`select to_regclass('quote_designs') is not null as ok`,
+      );
+      return res.rows[0]?.ok === true;
+    };
+    if (await exists()) return;
+    try {
+      await db.execute(sql`
+        create table if not exists quote_designs (
+          quote_id integer primary key references quotes(id) on delete cascade,
+          data jsonb not null,
+          photo text
+        )`);
+    } catch (err) {
+      // Otra petición pudo crearla al mismo tiempo
+      if (!(await exists())) throw err;
+    }
+  })().catch((err) => {
+    designTable = null;
+    throw err;
+  });
+  return designTable;
+}
+
+export interface SavedDesign {
+  data: QuoteDesign;
+  photo: string | null;
+}
+
+export async function getQuoteDesign(id: number): Promise<SavedDesign | null> {
+  await ensureDesignTable();
+  const rows = await db
+    .select()
+    .from(quoteDesigns)
+    .where(eq(quoteDesigns.quoteId, id))
+    .limit(1);
+  return rows[0]
+    ? { data: normalizeDesign(rows[0].data), photo: rows[0].photo }
+    : null;
 }
 
 export async function getQuoteWithItems(
