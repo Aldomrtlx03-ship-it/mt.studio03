@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { loadStore, type StoreData } from "@/lib/store";
 import { SettingsForm } from "@/components/SettingsForm";
+import { ImportData } from "@/components/ImportData";
 import { PageHeader } from "@/components/ui";
 
 export default function SettingsPage() {
@@ -19,6 +20,7 @@ export default function SettingsPage() {
           settings={data.settings}
           onSaved={() => setData(loadStore())}
         />
+        <ImportData />
       </div>
     </main>
   );
