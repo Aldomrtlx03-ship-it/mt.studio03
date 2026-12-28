@@ -20,7 +20,14 @@ const strokes = { cruz: 2, anillo: 1, ele: 1, te: 2 };
 for (const [name, count] of Object.entries(strokes)) test(`línea central: ${name}`, () => {
   const c = center[name], p = run(raster((x, y) => c.d(x, y) - c.w / 2), "centerline");
   assert.equal(p.length, count);
-  assert.ok(maxError(p, c.d) < 0.4, `error ${maxError(p, c.d)}`);
+  // Desvío lateral a lo largo del trazo; las puntas pueden variar hasta 1 px en longitud.
+  let side = 0;
+  for (const s of p) for (let i = 1; i < s.flat.length; i++) for (let t = 0.02; t < 0.99; t += 0.02) {
+    const a = s.flat[i - 1], b = s.flat[i];
+    side = Math.max(side, c.d(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+  }
+  assert.ok(side < 0.3, `desvío lateral ${side}`);
+  assert.ok(maxError(p, c.d) < 1, `punta ${maxError(p, c.d)}`);
 });
 
 test("las diagonales finas no desaparecen", () => {
