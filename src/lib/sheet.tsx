@@ -1,11 +1,10 @@
 import { ImageResponse } from "next/og";
 import type { ReactElement, ReactNode } from "react";
 import type { Quote, QuoteItem, Settings } from "@/db/schema";
-import type { SavedDesign } from "@/lib/data";
-import { DEFAULT_NOTE, emptyDesign, type SheetTheme } from "@/lib/design";
+import { DEFAULT_NOTE, NOTE_LIMIT, emptyDesign, type QuoteDesign, type SheetTheme } from "@/lib/design";
 import * as fontData from "@/lib/fonts-data";
 import { logoHorizontal, logoIcon } from "@/lib/logo-data";
-import { folio, formatDate, formatMoney, formatNumber } from "@/lib/utils";
+import { folio, formatMoney, formatNumber } from "@/lib/utils";
 
 /*
  * Lámina de cotización (1536 × 1024). Es la única fuente visual: la pantalla,
@@ -15,7 +14,17 @@ export const SHEET_W = 1536;
 export const SHEET_H = 1024;
 
 const BRAND_INK = "#111312";
-const LINE_LIMIT_NOTE = 260;
+
+export interface SheetInput {
+  quote: Quote;
+  items: QuoteItem[];
+  settings: Settings;
+  design: QuoteDesign | null;
+  photo: string | null;
+  /** Fechas ya escritas por el teléfono, para respetar su zona horaria */
+  createdLabel: string;
+  validLabel: string;
+}
 
 interface Palette {
   strong: string;
@@ -144,24 +153,9 @@ function neonLines(text: string) {
   return lines;
 }
 
-/** true cuando la lámina no alcanza a mostrar todo y el PDF debe llevar el detalle. */
-export function sheetNeedsDetail(quote: Quote, items: QuoteItem[], s: Settings) {
-  return (
-    items.length > 1 ||
-    Boolean(s.terms) ||
-    clean(quote.notes).length > LINE_LIMIT_NOTE
-  );
-}
-
-function buildSheet(
-  quote: Quote,
-  items: QuoteItem[],
-  s: Settings,
-  saved: SavedDesign | null,
-  scale: number,
-): ReactElement {
-  const d = saved?.data ?? emptyDesign();
-  const photo = saved?.photo ?? null;
+function buildSheet(input: SheetInput, scale: number): ReactElement {
+  const { quote, items, settings: s, photo } = input;
+  const d = input.design ?? emptyDesign();
   const c = PALETTES[d.theme];
   const u = (n: number) => n * scale;
 
@@ -230,7 +224,7 @@ function buildSheet(
   const totalSize = fit(`${total} MXN`, 345, 62, 34, 0.54);
   const note = truncate(
     clean(quote.notes) || (d.isSign ? DEFAULT_NOTE : "Precios sujetos a cambio sin previo aviso."),
-    LINE_LIMIT_NOTE,
+    NOTE_LIMIT,
   );
   const noteSize = note.length > 200 ? 17 : note.length > 140 ? 19 : 21;
 
@@ -512,8 +506,8 @@ function buildSheet(
       </div>
       <div style={{ ...box(956, 941, 538, 24), ...text(16, c.label), ...oneLine }}>
         {[
-          clean(formatDate(quote.createdAt, s.locale)),
-          quote.validUntil ? `Válida hasta ${clean(formatDate(quote.validUntil, s.locale))}` : "",
+          clean(input.createdLabel),
+          input.validLabel ? `Válida hasta ${clean(input.validLabel)}` : "",
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -526,13 +520,10 @@ function buildSheet(
 const buf = (b64: string) => Buffer.from(b64, "base64");
 
 export async function renderSheetPng(
-  quote: Quote,
-  items: QuoteItem[],
-  s: Settings,
-  design: SavedDesign | null,
+  input: SheetInput,
   scale = 1.5,
 ): Promise<Uint8Array> {
-  const res = new ImageResponse(buildSheet(quote, items, s, design, scale), {
+  const res = new ImageResponse(buildSheet(input, scale), {
     width: SHEET_W * scale,
     height: SHEET_H * scale,
     fonts: [

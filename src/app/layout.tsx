@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import { BottomNav } from "@/components/BottomNav";
 import { Toaster } from "@/components/ui";
+import { SyncGate } from "@/components/SyncGate";
 
 export const metadata: Metadata = {
   title: {
@@ -42,7 +43,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="es">
       <body className="min-h-dvh bg-ios-bg text-slate-900 antialiased">
         <div className="relative mx-auto min-h-dvh w-full max-w-lg">
-          {children}
+          <SyncGate>{children}</SyncGate>
           <BottomNav />
         </div>
         <Toaster />

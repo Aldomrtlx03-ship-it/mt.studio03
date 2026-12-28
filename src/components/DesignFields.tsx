@@ -43,11 +43,14 @@ export function DesignFields({
   design: d,
   onChange,
   photo,
+  photoUnavailable,
   onPhoto,
 }: {
   design: QuoteDesign;
   onChange: (design: QuoteDesign) => void;
   photo: string | null;
+  /** Hay foto guardada, pero todavía no se puede mostrar */
+  photoUnavailable: boolean;
   onPhoto: (photo: string | null) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -158,7 +161,7 @@ export function DesignFields({
             >
               <ImagePlus className="h-4.5 w-4.5" /> {photo ? "Cambiar imagen" : "Subir imagen"}
             </Button>
-            {photo ? (
+            {photo || photoUnavailable ? (
               <Button type="button" variant="danger" onClick={() => onPhoto(null)} aria-label="Quitar imagen">
                 <Trash2 className="h-4 w-4" />
               </Button>
@@ -175,7 +178,9 @@ export function DesignFields({
             </div>
           ) : (
             <p className="mt-1 text-xs text-slate-500">
-              Sin imagen se dibuja un neón simulado con el texto.
+              {photoUnavailable
+                ? "Esta cotización tiene una foto guardada. Se conserva aunque ahora no se vea aquí."
+                : "Sin imagen se dibuja un neón simulado con el texto."}
             </p>
           )}
         </div>

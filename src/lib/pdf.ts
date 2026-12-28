@@ -7,9 +7,7 @@ import {
   type PDFImage,
 } from "pdf-lib";
 import type { Quote, QuoteItem, Settings } from "@/db/schema";
-import type { SavedDesign } from "@/lib/data";
-import { logoHorizontal } from "@/lib/logo-data";
-import { SHEET_H, SHEET_W, renderSheetPng, sheetNeedsDetail } from "@/lib/sheet";
+import { sheetNeedsDetail } from "@/lib/design";
 import {
   STATUS_META,
   folio,
@@ -111,26 +109,29 @@ export async function buildQuotePdf(
   quote: Quote,
   items: QuoteItem[],
   s: Settings,
-  design: SavedDesign | null,
+  /** Lámina en JPEG; sin ella (p. ej. sin señal) el PDF solo lleva el detalle */
+  sheetJpeg: Uint8Array | null,
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
 
   // ---------- Página 1: lámina ----------
-  const sheet = await doc.embedPng(await renderSheetPng(quote, items, s, design));
-  const sheetW = 792;
-  const sheetH = (sheetW * SHEET_H) / SHEET_W;
-  doc
-    .addPage([sheetW, sheetH])
-    .drawImage(sheet, { x: 0, y: 0, width: sheetW, height: sheetH });
+  if (sheetJpeg) {
+    const sheet = await doc.embedJpg(sheetJpeg);
+    const sheetW = 792;
+    const sheetH = (sheetW * sheet.height) / sheet.width;
+    doc
+      .addPage([sheetW, sheetH])
+      .drawImage(sheet, { x: 0, y: 0, width: sheetW, height: sheetH });
+  }
   doc.setTitle(`${folio(s.quotePrefix, quote.id)} - ${clean(s.businessName)}`);
   doc.setAuthor(clean(s.businessName));
-  if (!sheetNeedsDetail(quote, items, s)) return doc.save();
+  if (sheetJpeg && !sheetNeedsDetail(quote.notes, items.length, s.terms)) return doc.save();
 
   // ---------- Página 2 en adelante: detalle ----------
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const logo =
-    (await tryLoadLogo(doc, s.logoUrl)) ?? (await doc.embedPng(logoHorizontal));
+    (await tryLoadLogo(doc, s.logoUrl)) ?? (await tryLoadLogo(doc, `${window.location.origin}/marca/logo-horizontal.png`));
 
   const money = (n: number) => clean(formatMoney(n, s.currency, s.locale));
   const title = `${folio(s.quotePrefix, quote.id)}`;
@@ -378,9 +379,10 @@ export async function buildQuotePdf(
   if (s.terms) paragraph("TÉRMINOS Y CONDICIONES", s.terms);
 
   // ---------- Pie de página ----------
-  const pages = doc.getPages().slice(1); // la lámina no lleva pie
+  const sheetPages = sheetJpeg ? 1 : 0;
+  const pages = doc.getPages().slice(sheetPages); // la lámina no lleva pie
   pages.forEach((p, idx) => {
-    const footer = `${clean(s.businessName)}  ·  ${title}  ·  Página ${idx + 2} de ${pages.length + 1}`;
+    const footer = `${clean(s.businessName)}  ·  ${title}  ·  Página ${idx + 1 + sheetPages} de ${pages.length + sheetPages}`;
     const w = font.widthOfTextAtSize(footer, 8);
     p.drawText(footer, {
       x: (PAGE_W - w) / 2,

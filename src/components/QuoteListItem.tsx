@@ -17,7 +17,7 @@ export function QuoteListItem({
 }) {
   return (
     <Link
-      href={`/cotizaciones/${quote.id}`}
+      href={`/cotizaciones/ver?id=${quote.id}`}
       className="press flex items-center gap-3 bg-white px-4 py-3 active:bg-slate-50"
     >
       <div className="min-w-0 flex-1">

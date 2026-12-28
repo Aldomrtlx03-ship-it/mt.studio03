@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -10,16 +13,25 @@ import {
   TrendingUp,
   UserPlus,
 } from "lucide-react";
-import { getDashboardStats, getSettings } from "@/lib/data";
+import { loadStore, getDashboardStats, type StoreData } from "@/lib/store";
 import { formatMoney } from "@/lib/utils";
 import { QuoteListItem } from "@/components/QuoteListItem";
 import { InstallHint } from "@/components/InstallHint";
 import { EmptyState } from "@/components/ui";
 
-export const dynamic = "force-dynamic";
+export default function HomePage() {
+  const [data, setData] = useState<StoreData | null>(null);
 
-export default async function HomePage() {
-  const [s, stats] = await Promise.all([getSettings(), getDashboardStats()]);
+  useEffect(() => {
+    setData(loadStore());
+  }, []);
+
+  if (!data) {
+    return <main className="pb-nav min-h-dvh bg-ios-bg" />;
+  }
+
+  const s = data.settings;
+  const stats = getDashboardStats(data);
   const money = (n: number) => formatMoney(n, s.currency, s.locale);
 
   return (
@@ -39,6 +51,9 @@ export default async function HomePage() {
             <h1 className="truncate text-[26px] font-bold tracking-tight text-slate-900">
               {s.businessName}
             </h1>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Tus datos se guardan en tu base de datos
+            </p>
           </div>
           <Link
             href="/ajustes"
@@ -53,7 +68,6 @@ export default async function HomePage() {
       <div className="mt-4 space-y-4 px-4">
         <InstallHint />
 
-        {/* CTA principal */}
         <Link
           href="/cotizaciones/nueva"
           className="press flex items-center gap-4 rounded-3xl bg-gradient-to-br from-ios-blue to-ios-blue-dark p-5 text-white shadow-lg shadow-blue-500/25"
@@ -70,7 +84,6 @@ export default async function HomePage() {
           <ArrowRight className="h-5 w-5" />
         </Link>
 
-        {/* Estadísticas */}
         <section className="grid grid-cols-2 gap-3">
           <StatCard
             icon={<TrendingUp className="h-4 w-4" />}
@@ -102,7 +115,6 @@ export default async function HomePage() {
           />
         </section>
 
-        {/* Accesos rápidos */}
         <section className="grid grid-cols-2 gap-3">
           <Link
             href="/catalogo?nuevo=1"
@@ -128,16 +140,12 @@ export default async function HomePage() {
           </Link>
         </section>
 
-        {/* Recientes */}
         <section>
           <div className="mb-2 flex items-center justify-between px-1">
             <h2 className="text-base font-bold text-slate-900">
               Cotizaciones recientes
             </h2>
-            <Link
-              href="/cotizaciones"
-              className="text-sm font-medium text-ios-blue"
-            >
+            <Link href="/cotizaciones" className="text-sm font-medium text-ios-blue">
               Ver todas
             </Link>
           </div>
@@ -196,9 +204,7 @@ function StatCard({
   return (
     <div className="rounded-2xl bg-white p-3.5 shadow-sm">
       <div className="flex items-center gap-2">
-        <span
-          className={`flex h-7 w-7 items-center justify-center rounded-lg ${tones[tone]}`}
-        >
+        <span className={`flex h-7 w-7 items-center justify-center rounded-lg ${tones[tone]}`}>
           {icon}
         </span>
         <span className="text-xs font-medium text-slate-500">{label}</span>

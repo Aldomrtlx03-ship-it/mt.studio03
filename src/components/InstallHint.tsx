@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ChevronRight, Share, X } from "lucide-react";
+import { Share, X } from "lucide-react";
 
 const KEY = "cotizador:install-hint-dismissed";
 
@@ -47,12 +46,6 @@ export function InstallHint() {
         y luego <b>“Agregar a pantalla de inicio”</b>. Se abrirá a pantalla
         completa como una app nativa.
       </p>
-      <Link
-        href="/instalar"
-        className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-semibold text-ios-blue"
-      >
-        Ver guía paso a paso <ChevronRight className="h-4 w-4" />
-      </Link>
     </div>
   );
 }

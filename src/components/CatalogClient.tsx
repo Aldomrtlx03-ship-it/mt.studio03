@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Package, Plus, Tags, Trash2 } from "lucide-react";
 import type { Category } from "@/db/schema";
-import type { ProductWithCategory } from "@/lib/data";
 import {
   Button,
   EmptyState,
@@ -16,10 +15,21 @@ import {
   Sheet,
   Textarea,
   Toggle,
-  api,
   toast,
 } from "@/components/ui";
 import { UNITS, cn, formatMoney, initials } from "@/lib/utils";
+import {
+  loadStore,
+  saveStore,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+  createCategory,
+  deleteCategory,
+  getProductsWithCategory,
+  type StoreData,
+  type ProductWithCategory,
+} from "@/lib/store";
 
 type SheetState =
   | { mode: "create" }
@@ -49,19 +59,21 @@ const emptyForm: FormState = {
 };
 
 export function CatalogClient({
-  products,
-  categories,
-  currency,
-  locale,
+  data,
+  onReload,
   openNew,
 }: {
-  products: ProductWithCategory[];
-  categories: Category[];
-  currency: string;
-  locale: string;
+  data: StoreData;
+  onReload: () => void;
   openNew: boolean;
 }) {
   const router = useRouter();
+  const products = getProductsWithCategory(data);
+  const categories = [...data.categories].sort(
+    (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, "es"),
+  );
+  const { currency, locale } = data.settings;
+
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<number | "all" | "inactive">("all");
   const [sheet, setSheet] = useState<SheetState>(null);
@@ -124,7 +136,7 @@ export function CatalogClient({
     if (openNew) router.replace("/catalogo");
   };
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!sheet) return;
     if (!form.name.trim()) {
@@ -133,23 +145,27 @@ export function CatalogClient({
     }
     setSaving(true);
     try {
-      const payload = {
-        ...form,
+      const store = loadStore();
+      const input = {
+        name: form.name,
+        description: form.description.trim() || null,
+        sku: form.sku.trim() || null,
         price: Number(form.price || 0),
+        unit: form.unit.trim() || "pza",
         categoryId: form.categoryId ? Number(form.categoryId) : null,
+        imageUrl: form.imageUrl.trim() || null,
+        active: form.active,
       };
       if (sheet.mode === "create") {
-        await api("/api/products", { method: "POST", json: payload });
+        createProduct(store, input);
         toast("Producto agregado");
       } else {
-        await api(`/api/products/${sheet.product.id}`, {
-          method: "PUT",
-          json: payload,
-        });
+        updateProduct(store, sheet.product.id, input);
         toast("Producto actualizado");
       }
+      saveStore(store);
       closeSheet();
-      router.refresh();
+      onReload();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Error", "error");
     } finally {
@@ -157,15 +173,17 @@ export function CatalogClient({
     }
   };
 
-  const remove = async () => {
+  const remove = () => {
     if (!sheet || sheet.mode !== "edit") return;
     if (!confirm(`¿Eliminar "${sheet.product.name}" del catálogo?`)) return;
     setSaving(true);
     try {
-      await api(`/api/products/${sheet.product.id}`, { method: "DELETE" });
+      const store = loadStore();
+      deleteProduct(store, sheet.product.id);
+      saveStore(store);
       toast("Producto eliminado");
       closeSheet();
-      router.refresh();
+      onReload();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Error", "error");
     } finally {
@@ -173,20 +191,18 @@ export function CatalogClient({
     }
   };
 
-  const addCategory = async () => {
+  const addCategory = () => {
     const name = newCat.trim();
     if (!name) return;
     setCatBusy(true);
     try {
-      const created = await api<Category>("/api/categories", {
-        method: "POST",
-        json: { name },
-      });
+      const store = loadStore();
+      const created = createCategory(store, name);
+      saveStore(store);
       setNewCat("");
       toast("Categoría creada");
-      // Si estamos en el formulario, seleccionarla automáticamente
       if (sheet) setForm((f) => ({ ...f, categoryId: String(created.id) }));
-      router.refresh();
+      onReload();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Error", "error");
     } finally {
@@ -194,18 +210,16 @@ export function CatalogClient({
     }
   };
 
-  const removeCategory = async (c: Category) => {
-    if (
-      !confirm(
-        `¿Eliminar la categoría "${c.name}"? Los productos se quedarán sin categoría.`,
-      )
-    )
+  const removeCategory = (c: Category) => {
+    if (!confirm(`¿Eliminar la categoría "${c.name}"? Los productos se quedarán sin categoría.`))
       return;
     setCatBusy(true);
     try {
-      await api(`/api/categories/${c.id}`, { method: "DELETE" });
+      const store = loadStore();
+      deleteCategory(store, c.id);
+      saveStore(store);
       if (category === c.id) setCategory("all");
-      router.refresh();
+      onReload();
     } catch (err) {
       toast(err instanceof Error ? err.message : "Error", "error");
     } finally {
@@ -248,23 +262,14 @@ export function CatalogClient({
         />
 
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-          <Chip active={category === "all"} onClick={() => setCategory("all")}>
-            Todos
-          </Chip>
+          <Chip active={category === "all"} onClick={() => setCategory("all")}>Todos</Chip>
           {categories.map((c) => (
-            <Chip
-              key={c.id}
-              active={category === c.id}
-              onClick={() => setCategory(c.id)}
-            >
+            <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>
               {c.name}
             </Chip>
           ))}
           {inactiveCount > 0 ? (
-            <Chip
-              active={category === "inactive"}
-              onClick={() => setCategory("inactive")}
-            >
+            <Chip active={category === "inactive"} onClick={() => setCategory("inactive")}>
               Inactivos ({inactiveCount})
             </Chip>
           ) : null}
@@ -273,11 +278,7 @@ export function CatalogClient({
         {filtered.length === 0 ? (
           <EmptyState
             icon={<Package className="h-7 w-7" />}
-            title={
-              products.length === 0
-                ? "Tu catálogo está vacío"
-                : "Sin resultados"
-            }
+            title={products.length === 0 ? "Tu catálogo está vacío" : "Sin resultados"}
             description={
               products.length === 0
                 ? "Agrega tus productos o servicios con precio para cotizar en segundos."
@@ -302,12 +303,9 @@ export function CatalogClient({
                 >
                   <ProductThumb product={p} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold text-slate-900">
-                      {p.name}
-                    </p>
+                    <p className="truncate text-[15px] font-semibold text-slate-900">{p.name}</p>
                     <p className="truncate text-xs text-slate-500">
-                      {[p.sku, p.categoryName].filter(Boolean).join(" · ") ||
-                        "Sin categoría"}
+                      {[p.sku, p.categoryName].filter(Boolean).join(" · ") || "Sin categoría"}
                     </p>
                   </div>
                   <div className="text-right">
@@ -323,7 +321,6 @@ export function CatalogClient({
         )}
       </div>
 
-      {/* Botón flotante */}
       <button
         type="button"
         onClick={openCreate}
@@ -333,7 +330,6 @@ export function CatalogClient({
         <Plus className="h-7 w-7" strokeWidth={2.5} />
       </button>
 
-      {/* Hoja de producto */}
       <Sheet
         open={sheet !== null}
         onClose={closeSheet}
@@ -341,22 +337,11 @@ export function CatalogClient({
         footer={
           <div className="flex gap-2">
             {sheet?.mode === "edit" ? (
-              <Button
-                type="button"
-                variant="danger"
-                onClick={remove}
-                disabled={saving}
-                aria-label="Eliminar"
-              >
+              <Button type="button" variant="danger" onClick={remove} disabled={saving} aria-label="Eliminar">
                 <Trash2 className="h-4 w-4" />
               </Button>
             ) : null}
-            <Button
-              type="submit"
-              form="product-form"
-              full
-              loading={saving}
-            >
+            <Button type="submit" form="product-form" full loading={saving}>
               {sheet?.mode === "edit" ? "Guardar cambios" : "Agregar al catálogo"}
             </Button>
           </div>
@@ -389,16 +374,11 @@ export function CatalogClient({
               <Select
                 value={UNITS.includes(form.unit) ? form.unit : "__custom"}
                 onChange={(e) =>
-                  setForm({
-                    ...form,
-                    unit: e.target.value === "__custom" ? "" : e.target.value,
-                  })
+                  setForm({ ...form, unit: e.target.value === "__custom" ? "" : e.target.value })
                 }
               >
                 {UNITS.map((u) => (
-                  <option key={u} value={u}>
-                    {u}
-                  </option>
+                  <option key={u} value={u}>{u}</option>
                 ))}
                 <option value="__custom">Otra…</option>
               </Select>
@@ -417,40 +397,25 @@ export function CatalogClient({
             <div className="flex gap-2">
               <Select
                 value={form.categoryId}
-                onChange={(e) =>
-                  setForm({ ...form, categoryId: e.target.value })
-                }
+                onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
               >
                 <option value="">Sin categoría</option>
                 {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
+                  <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </Select>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setCatSheet(true)}
-                aria-label="Administrar categorías"
-              >
+              <Button type="button" variant="secondary" onClick={() => setCatSheet(true)} aria-label="Administrar categorías">
                 <Tags className="h-4 w-4" />
               </Button>
             </div>
           </Field>
           <Field label="SKU / Código">
-            <Input
-              value={form.sku}
-              onChange={(e) => setForm({ ...form, sku: e.target.value })}
-              placeholder="Opcional"
-            />
+            <Input value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} placeholder="Opcional" />
           </Field>
           <Field label="Descripción">
             <Textarea
               value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
               placeholder="Detalles que aparecerán en la cotización"
             />
           </Field>
@@ -473,12 +438,7 @@ export function CatalogClient({
         </form>
       </Sheet>
 
-      {/* Hoja de categorías */}
-      <Sheet
-        open={catSheet}
-        onClose={() => setCatSheet(false)}
-        title="Categorías"
-      >
+      <Sheet open={catSheet} onClose={() => setCatSheet(false)} title="Categorías">
         <div className="space-y-3 pt-1">
           <div className="flex gap-2">
             <Input
@@ -488,13 +448,11 @@ export function CatalogClient({
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  void addCategory();
+                  addCategory();
                 }
               }}
             />
-            <Button type="button" onClick={addCategory} loading={catBusy}>
-              Agregar
-            </Button>
+            <Button type="button" onClick={addCategory} loading={catBusy}>Agregar</Button>
           </div>
           {categories.length === 0 ? (
             <p className="px-1 text-sm text-slate-500">
@@ -505,14 +463,9 @@ export function CatalogClient({
               {categories.map((c) => {
                 const count = products.filter((p) => p.categoryId === c.id).length;
                 return (
-                  <li
-                    key={c.id}
-                    className="flex items-center justify-between px-3.5 py-2.5"
-                  >
+                  <li key={c.id} className="flex items-center justify-between px-3.5 py-2.5">
                     <div>
-                      <p className="text-[15px] font-medium text-slate-900">
-                        {c.name}
-                      </p>
+                      <p className="text-[15px] font-medium text-slate-900">{c.name}</p>
                       <p className="text-xs text-slate-500">
                         {count} producto{count === 1 ? "" : "s"}
                       </p>
@@ -537,15 +490,7 @@ export function CatalogClient({
   );
 }
 
-function Chip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
